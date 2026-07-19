@@ -743,37 +743,86 @@ select:focus { border-color: var(--brand-light); box-shadow: 0 0 0 3px rgba(91,8
 
 /* ── Developer Footer ──────────────────────────────────────── */
 .dev-footer {
+  flex-shrink: 0;
+  background: var(--bg);
+  padding: 0 12px 8px;
+}
+
+.footer-divider {
+  height: 1.5px;
+  background: linear-gradient(90deg, transparent, var(--brand), var(--accent), var(--brand), transparent);
+  margin-bottom: 8px;
+  border-radius: 2px;
+  animation: shimmer-line 4s ease-in-out infinite;
+}
+
+@keyframes shimmer-line {
+  0%, 100% { opacity: 0.5; }
+  50%      { opacity: 1; }
+}
+
+.footer-main {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 5px 12px;
-  background: var(--bg);
-  border-top: 1px solid var(--border);
-  font-size: 10px;
+  margin-bottom: 5px;
+}
+
+.footer-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.footer-brand {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--text);
+  letter-spacing: -0.2px;
+}
+
+.footer-by {
+  font-size: 9.5px;
   color: var(--muted);
-  letter-spacing: 0.02em;
-  flex-shrink: 0;
 }
 
-.dev-credit strong {
+.footer-by strong {
   color: var(--accent);
-  font-weight: 600;
+  font-weight: 700;
 }
 
-.dev-links {
+.footer-right {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
-.dev-links a {
+.footer-icon-link {
   display: flex;
   align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: rgba(255,255,255,0.06);
+  border: 1px solid rgba(255,255,255,0.08);
   color: var(--muted);
   text-decoration: none;
-  transition: color 0.2s;
+  transition: all 0.25s ease;
 }
 
-.dev-links a:hover {
-  color: var(--accent);
+.footer-icon-link:hover {
+  color: #fff;
+  background: var(--brand);
+  border-color: var(--brand);
+  box-shadow: 0 0 12px rgba(52,46,173,0.6);
+  transform: translateY(-1px);
+}
+
+.footer-privacy {
+  text-align: center;
+  font-size: 8.5px;
+  color: var(--muted);
+  opacity: 0.6;
+  letter-spacing: 0.03em;
 }
