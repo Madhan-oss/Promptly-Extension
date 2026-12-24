@@ -121,8 +121,8 @@ testConnectionBtn?.addEventListener('click', () => {
   });
 });
 
-// ── Usage Metrics (rolling 7-day window, 200 calls/week) ───────
-const WEEKLY_CALL_LIMIT = 200;
+// ── Usage Metrics (rolling 7-day window, fair-share 4 calls/week) ──
+const WEEKLY_CALL_LIMIT = 4;
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 function formatResetRemaining(ms) {
