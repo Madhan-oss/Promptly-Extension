@@ -136,7 +136,7 @@ function loadMetrics() {
       chrome.storage.local.set({ promptly_calls: 0, promptly_total_ms: 0, promptly_month: monthKey });
       if (callsEl) callsEl.textContent = '0';
       if (barEl)   barEl.style.width = '0%';
-      if (timeEl)  timeEl.textContent = '—';
+      if (timeEl)  timeEl.textContent = 'No data yet';
       return;
     }
 
@@ -147,7 +147,7 @@ function loadMetrics() {
 
     if (callsEl) callsEl.textContent = calls.toLocaleString();
     if (barEl)   setTimeout(() => barEl.style.width = pct + '%', 80);
-    if (timeEl)  timeEl.textContent = avgMs ? `${avgMs}ms` : '—';
+    if (timeEl)  timeEl.textContent = avgMs ? `${avgMs}ms` : 'No data yet';
   });
 }
 loadMetrics();

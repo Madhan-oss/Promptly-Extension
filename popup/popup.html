@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="graphite">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -35,17 +35,29 @@
     <button class="tab-btn active" id="tab-settings"
             role="tab" aria-selected="true" aria-controls="panel-settings"
             data-tab="settings">
-      ⚙️ Settings
+      <svg class="ui-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="3"/>
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+      </svg>
+      <span>Settings</span>
     </button>
     <button class="tab-btn" id="tab-projects"
             role="tab" aria-selected="false" aria-controls="panel-projects"
             data-tab="projects">
-      📁 Projects
+      <svg class="ui-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+      </svg>
+      <span>Projects</span>
     </button>
     <button class="tab-btn" id="tab-history"
             role="tab" aria-selected="false" aria-controls="panel-history"
             data-tab="history">
-      📜 History
+      <svg class="ui-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
+        <path d="M3 3v5h5"/>
+        <path d="M12 7v5l3 2"/>
+      </svg>
+      <span>History</span>
     </button>
   </nav>
 
@@ -60,17 +72,22 @@
         <label for="tone-select">Optimization Tone</label>
         <div class="select-wrap" style="margin-bottom:0;">
           <select id="tone-select" aria-label="Select optimization tone">
-            <option value="default">⚡ Default — balanced &amp; structured</option>
-            <option value="technical">🔧 Technical — precise, edge-cases, types</option>
-            <option value="creative">🎨 Creative — expressive &amp; imaginative</option>
-            <option value="concise">✂️ Concise — half the words, all the meaning</option>
+            <option value="default">Default — balanced &amp; structured</option>
+            <option value="technical">Technical — precise, edge-cases, types</option>
+            <option value="creative">Creative — expressive &amp; imaginative</option>
+            <option value="concise">Concise — half the words, all the meaning</option>
           </select>
           <svg class="select-arrow" xmlns="http://www.w3.org/2000/svg"
-               viewBox="0 0 16 16" width="12" height="12" fill="currentColor">
-            <path d="M8 11L2 5h12z"/>
+               viewBox="0 0 16 16" width="12" height="12" fill="none"
+               stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 6l4 4 4-4"/>
           </svg>
         </div>
-        <p class="note" style="margin-top:6px;">Applied to every ⚡ optimization. Also use <strong>Alt+Shift+P</strong> keyboard shortcut.</p>
+        <p class="note" style="margin-top:6px;">
+          Applied to every
+          <svg class="inline-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+          optimization. Also use <strong>Alt+Shift+P</strong> keyboard shortcut.
+        </p>
       </div>
 
       <div id="settings-status" class="status-msg" role="alert" aria-live="polite"></div>
@@ -78,10 +95,10 @@
       <div class="divider"></div>
 
       <!-- ── Usage Metrics ─────────────────────────── -->
-      <div class="section-label">Usage Metrics</div>
+      <div class="section-label">Usage this month</div>
       <div class="metrics-card">
         <div class="metrics-row">
-          <span class="metrics-title">Current Month API Usage</span>
+          <span class="metrics-title">API calls</span>
           <span class="metrics-counts">
             Calls: <strong id="metric-calls">0</strong> / 200
           </span>
@@ -89,40 +106,59 @@
         <div class="metrics-bar-wrap">
           <div class="metrics-bar" id="metric-bar"></div>
         </div>
-        <div class="metrics-row" style="margin-top:6px;">
+        <div class="metrics-row" style="margin-top:8px;">
           <span class="metrics-title">Average Response Time</span>
-          <strong class="metrics-time" id="metric-time">—</strong>
+          <strong class="metrics-time" id="metric-time">No data yet</strong>
         </div>
       </div>
 
       <div class="divider"></div>
 
       <!-- ── Quick Shortcuts ───────────────────────── -->
-      <div class="section-label">Quick Optimization Shortcuts</div>
+      <div class="section-label">Quick shortcuts</div>
       <div class="shortcut-grid">
         <button class="shortcut-card" id="shortcut-creative" title="Creative Spark">
-          <span class="shortcut-icon">✏️✨</span>
+          <span class="shortcut-icon" aria-hidden="true">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/>
+              <path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z"/>
+            </svg>
+          </span>
           <strong>Creative Spark</strong>
           <span class="shortcut-key">Alt+Shift+C</span>
-          <span class="shortcut-desc">(Shortens and punchifies)</span>
+          <span class="shortcut-desc">Shorter, punchier</span>
         </button>
         <button class="shortcut-card" id="shortcut-precision" title="Code Forge">
-          <span class="shortcut-icon">💻🔧</span>
+          <span class="shortcut-icon" aria-hidden="true">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="16 18 22 12 16 6"/>
+              <polyline points="8 6 2 12 8 18"/>
+            </svg>
+          </span>
           <strong>Code Forge</strong>
           <span class="shortcut-key">Alt+Shift+D</span>
-          <span class="shortcut-desc">(Shapes clean, precise code)</span>
+          <span class="shortcut-desc">Precise code asks</span>
         </button>
         <button class="shortcut-card" id="shortcut-structural" title="Structural Guide">
-          <span class="shortcut-icon">📄📏</span>
+          <span class="shortcut-icon" aria-hidden="true">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="8" y1="6" x2="21" y2="6"/>
+              <line x1="8" y1="12" x2="21" y2="12"/>
+              <line x1="8" y1="18" x2="21" y2="18"/>
+              <line x1="3" y1="6" x2="3.01" y2="6"/>
+              <line x1="3" y1="12" x2="3.01" y2="12"/>
+              <line x1="3" y1="18" x2="3.01" y2="18"/>
+            </svg>
+          </span>
           <strong>Structural Guide</strong>
           <span class="shortcut-key">Alt+Shift+S</span>
-          <span class="shortcut-desc">(Adds detailed structure)</span>
+          <span class="shortcut-desc">Adds detail</span>
         </button>
       </div>
 
       <label class="checkbox-row">
         <input type="checkbox" id="auto-creative-cb" />
-        <span>Auto-apply creative spark on empty input</span>
+        <span>Use Creative Spark on empty input</span>
       </label>
 
       <div class="divider"></div>
@@ -147,12 +183,12 @@
         </div>
         <div class="info-box" style="margin-top:10px;">
           <div class="info-row">
-            <span class="info-dot"></span>
-            <span>⚡ Powered by <strong>Promptly</strong> — Fast, Smart, Reliable.</span>
+            <svg class="inline-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+            <span>Powered by <strong>Promptly</strong> — Fast, Smart, Reliable.</span>
           </div>
           <div class="info-row">
-            <span class="info-dot"></span>
-            <span>🔒 Your data never leaves your device</span>
+            <svg class="inline-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <span>Your data never leaves your device</span>
           </div>
         </div>
       </div>
@@ -171,8 +207,9 @@
         <option value="">— None —</option>
       </select>
       <svg class="select-arrow" xmlns="http://www.w3.org/2000/svg"
-           viewBox="0 0 16 16" width="12" height="12" fill="currentColor">
-        <path d="M8 11L2 5h12z"/>
+           viewBox="0 0 16 16" width="12" height="12" fill="none"
+           stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M4 6l4 4 4-4"/>
       </svg>
     </div>
 
@@ -181,8 +218,8 @@
       <button class="btn-secondary" id="add-project-btn" aria-expanded="false"
               aria-controls="add-project-form">
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"
-             width="12" height="12" fill="none" stroke="currentColor"
-             stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+             width="16" height="16" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <line x1="12" y1="5" x2="12" y2="19"/>
           <line x1="5"  y1="12" x2="19" y2="12"/>
         </svg>
@@ -238,7 +275,9 @@
     </div>
 
     <p class="note" style="margin-bottom:12px;">
-      Chats exported via the 💾 button on any AI platform appear here.
+      Chats exported via the
+      <svg class="inline-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      button on any AI platform appear here.
       Last <strong>5</strong> exports are kept.
     </p>
 
@@ -253,7 +292,10 @@
     <div class="footer-divider"></div>
     <div class="footer-main">
       <div class="footer-left">
-        <span class="footer-brand">⚡ Promptly</span>
+        <span class="footer-brand">
+          <svg class="inline-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+          Promptly
+        </span>
         <span class="footer-by">by <strong>Madhan Kumar B</strong></span>
       </div>
       <div class="footer-right">
@@ -269,7 +311,10 @@
         </a>
       </div>
     </div>
-    <div class="footer-privacy">🔒 Your data never leaves your device</div>
+    <div class="footer-privacy">
+      <svg class="inline-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+      Your data never leaves your device
+    </div>
   </footer>
 
   <script src="popup.js"></script>
