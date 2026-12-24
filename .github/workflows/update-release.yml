@@ -1,0 +1,86 @@
+name: Sync Extension Release ZIPs
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "manifest.json"
+      - "manifest_firefox.json"
+      - "background.js"
+      - "browser-polyfill.js"
+      - "chat-exporter.js"
+      - "content-script.js"
+      - "popup/**"
+      - "icons/**"
+      - "dist/*.zip"
+      - ".github/workflows/update-release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-upload:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build Chrome, Firefox, and Opera ZIPs
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION=$(jq -r '.version' manifest.json)
+          TAG="v${VERSION}"
+          echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
+          echo "TAG=${TAG}" >> "$GITHUB_ENV"
+
+          rm -rf build_out
+          mkdir -p build_out/chrome/icons build_out/chrome/popup
+          mkdir -p build_out/firefox/icons build_out/firefox/popup
+          mkdir -p build_out/opera/icons build_out/opera/popup
+
+          COMMON_FILES=(
+            background.js
+            browser-polyfill.js
+            chat-exporter.js
+            content-script.js
+            icons/icon16.png
+            icons/icon48.png
+            icons/icon128.png
+            popup/popup.html
+            popup/popup.js
+            popup/popup.css
+          )
+
+          for target in chrome firefox opera; do
+            for f in "${COMMON_FILES[@]}"; do
+              cp "$f" "build_out/${target}/$f"
+            done
+          done
+
+          cp manifest.json build_out/chrome/manifest.json
+          cp manifest.json build_out/opera/manifest.json
+          cp manifest_firefox.json build_out/firefox/manifest.json
+
+          (cd build_out/chrome  && zip -r "../../promptly-chrome-${TAG}.zip"  .)
+          (cd build_out/firefox && zip -r "../../promptly-firefox-${TAG}.zip" .)
+          (cd build_out/opera   && zip -r "../../promptly-opera-${TAG}.zip"   .)
+
+          ls -lh "promptly-chrome-${TAG}.zip" "promptly-firefox-${TAG}.zip" "promptly-opera-${TAG}.zip"
+
+      - name: Upload ZIPs to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "Promptly ${TAG}" --notes "Automated extension build from main."
+          fi
+          gh release upload "$TAG" \
+            "promptly-chrome-${TAG}.zip" \
+            "promptly-firefox-${TAG}.zip" \
+            "promptly-opera-${TAG}.zip" \
+            --clobber
