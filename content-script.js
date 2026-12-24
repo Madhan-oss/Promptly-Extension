@@ -404,10 +404,11 @@
     if (undoHideTimer) clearTimeout(undoHideTimer);
     // Auto-hide after 8 seconds
     undoHideTimer = setTimeout(() => {
+      undoHideTimer = null;
       applyUndoStyles(undoBtn, 'hidden');
       lastOriginalText = null;
-      if (!isInputFocused && !isRequesting && !isSaving && !resolveEditable(document.activeElement)) {
-        hideDongle();
+      if (!isRequesting && !isSaving && !isInputFocused) {
+        hideDongle(true);
       } else {
         repositionAll();
       }
@@ -417,7 +418,7 @@
   function hideUndoButton() {
     const btn = document.getElementById(UNDO_BTN_ID);
     if (btn) applyUndoStyles(btn, 'hidden');
-    if (undoHideTimer) clearTimeout(undoHideTimer);
+    if (undoHideTimer) { clearTimeout(undoHideTimer); undoHideTimer = null; }
     lastOriginalText = null;
   }
 
@@ -827,8 +828,12 @@
     if (undoBtn && isUndoVisible()) positionUndoButton(undoBtn, optBtn);
   }
 
-  function hideDongle() {
-    if (isRequesting || isSaving || isUndoVisible()) return;
+  function hideDongle(force = false) {
+    if (isRequesting || isSaving) return;
+    if (!force && isUndoVisible()) return;
+    if (blurHideTimer) { clearTimeout(blurHideTimer); blurHideTimer = null; }
+    if (force && isUndoVisible()) hideUndoButton();
+
     isInputFocused  = false;
     isDongleVisible = false;
 
@@ -859,12 +864,8 @@
       blurHideTimer = null;
       const active = document.activeElement;
       if (isPromptlyElement(active)) return;
-      const activeEditable = resolveEditable(active);
-      if (activeEditable) {
-        showDongleForInput(activeEditable);
-        return;
-      }
-      hideDongle();
+      if (resolveEditable(active)) return;
+      hideDongle(false);
     }, BLUR_HIDE_MS);
   }
 
@@ -874,13 +875,8 @@
     createOptimizeButton();
     createSaveButton();
     createUndoButton();
-
-    const active = resolveEditable(document.activeElement);
-    if (active) {
-      showDongleForInput(active);
-    } else {
-      hideDongle();
-    }
+    // Always start hidden until the user explicitly clicks or types in an input
+    hideDongle(true);
   }
 
   function onFocusIn(e) {
@@ -890,18 +886,27 @@
       return;
     }
     const el = resolveEditable(e.target);
-    if (el) showDongleForInput(el);
+    if (el) {
+      isInputFocused = true;
+      currentInput   = el;
+      // Only pop up if already interacting/typing (pointerdown/input/keydown handles fresh clicks)
+      if (isDongleVisible) repositionAll();
+    }
   }
 
   function onFocusOut(e) {
     if (!promptlyEnabled) return;
+    const leaving = resolveEditable(e.target);
+    if (leaving) isInputFocused = false;
     if (isPromptlyElement(e.relatedTarget)) {
       if (blurHideTimer) { clearTimeout(blurHideTimer); blurHideTimer = null; }
       return;
     }
     const nextEditable = resolveEditable(e.relatedTarget);
     if (nextEditable) {
-      showDongleForInput(nextEditable);
+      isInputFocused = true;
+      currentInput   = nextEditable;
+      if (isDongleVisible) repositionAll();
       return;
     }
     scheduleHideDongle();
@@ -914,7 +919,23 @@
       return;
     }
     const el = resolveEditable(e.target);
-    if (el) showDongleForInput(el);
+    if (el) {
+      showDongleForInput(el);
+    } else if (isDongleVisible) {
+      hideDongle(true);
+    }
+  }
+
+  function onKeyDown(e) {
+    if (!promptlyEnabled) return;
+    if (e.key === 'Escape' && isDongleVisible) {
+      hideDongle(true);
+      return;
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (['Shift', 'Control', 'Alt', 'Meta', 'Tab', 'CapsLock'].includes(e.key)) return;
+    const el = resolveEditable(e.target);
+    if (el && !isDongleVisible) showDongleForInput(el);
   }
 
   function onInputActivity(e) {
@@ -932,7 +953,7 @@
         if (currentInput && !document.body.contains(currentInput)) {
           currentInput = null;
           isInputFocused = false;
-          hideDongle();
+          hideDongle(true);
         } else if (isDongleVisible && currentInput) {
           repositionAll();
         }
@@ -952,6 +973,7 @@
     document.addEventListener('focusin',     onFocusIn, true);
     document.addEventListener('focusout',    onFocusOut, true);
     document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('keydown',     onKeyDown, true);
     document.addEventListener('input',       onInputActivity, true);
     window.addEventListener('scroll',        repositionAll, { passive: true });
     window.addEventListener('resize',        repositionAll, { passive: true });
