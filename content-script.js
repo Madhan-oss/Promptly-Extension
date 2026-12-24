@@ -29,26 +29,46 @@
   const UNDO_GAP       = 52;   // px — vertical gap: undo → optimize
   const LIMIT_POLL_MS  = 3000; // ms — how often to check for limit banners
   const DEBOUNCE_MS    = 60;   // ms — MutationObserver debounce
+  const BLUR_HIDE_MS   = 220;  // ms — grace period before hiding on blur
+  const HIDE_ANIM_MS   = 180;  // ms — fade-out animation duration
+  const ALLOWED_INPUT_TYPES = new Set(['', 'text', 'search']);
 
   // ── State ────────────────────────────────────────────────────
-  let currentInput    = null;
-  let isRequesting    = false;
-  let isSaving        = false;
-  let observer        = null;
-  let limitPollTimer  = null;
-  let limitDetected   = false;
-  let debounceTimer   = null;
+  let currentInput     = null;
+  let isInputFocused   = false;
+  let isDongleVisible  = false;
+  let isRequesting     = false;
+  let isSaving         = false;
+  let observer         = null;
+  let limitPollTimer   = null;
+  let limitDetected    = false;
+  let debounceTimer    = null;
+  let blurHideTimer    = null;
+  let hideAnimTimer    = null;
   let lastOriginalText = null;  // for undo feature
   let promptlyEnabled  = true;  // master on/off
 
   // ── Remove all Promptly buttons from DOM ──────────────────────
   function removeAllButtons() {
     if (undoHideTimer) { clearTimeout(undoHideTimer); undoHideTimer = null; }
+    if (blurHideTimer) { clearTimeout(blurHideTimer); blurHideTimer = null; }
+    if (hideAnimTimer) { clearTimeout(hideAnimTimer); hideAnimTimer = null; }
     [BUTTON_ID, UNDO_BTN_ID, SAVE_BTN_ID, TOOLTIP_ID, CONFIRM_ID].forEach(id => {
       document.getElementById(id)?.remove();
     });
     currentInput = null;
+    isInputFocused = false;
+    isDongleVisible = false;
     lastOriginalText = null;
+  }
+
+  function isPromptlyElement(el) {
+    return !!el?.closest?.(`#${BUTTON_ID}, #${SAVE_BTN_ID}, #${UNDO_BTN_ID}, #${CONFIRM_ID}`);
+  }
+
+  function isUndoVisible() {
+    const el = document.getElementById(UNDO_BTN_ID);
+    return !!el && el.style.display === 'flex';
   }
 
   // Check saved state on load
@@ -81,6 +101,10 @@
   function resolveEditable(el) {
     if (!el || el === document.body || el === document.documentElement) return null;
     if (el.tagName === 'TEXTAREA') return isVisible(el) ? el : null;
+    if (el.tagName === 'INPUT') {
+      const type = (el.getAttribute('type') || '').toLowerCase();
+      return ALLOWED_INPUT_TYPES.has(type) && !el.readOnly && !el.disabled && isVisible(el) ? el : null;
+    }
     if (el.isContentEditable) {
       const root = el.closest('[contenteditable="true"]') || el;
       if (root.tagName !== 'BODY' && root.tagName !== 'HTML' && isVisible(root)) {
@@ -106,6 +130,11 @@
       return editables.reduce((a, b) => (area(a) >= area(b) ? a : b));
     }
 
+    const inputs = [...document.querySelectorAll('input')].filter(el => resolveEditable(el));
+    if (inputs.length > 0) {
+      return inputs.reduce((a, b) => (area(a) >= area(b) ? a : b));
+    }
+
     return null;
   }
 
@@ -120,9 +149,10 @@
     if (!el) return;
 
     if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') {
-      const setter =
-        Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')?.set ||
-        Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+      const proto = el.tagName === 'TEXTAREA'
+        ? window.HTMLTextAreaElement.prototype
+        : window.HTMLInputElement.prototype;
+      const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
       if (setter) setter.call(el, text);
       else el.value = text;
       el.dispatchEvent(new Event('input',  { bubbles: true }));
@@ -176,6 +206,13 @@
         0%   { opacity:0; transform:scale(0.5); }
         70%  { transform:scale(1.15); }
         100% { opacity:1; transform:scale(1); }
+      }
+      @keyframes promptly-dongle-in {
+        0%   { opacity:0; transform:scale(0.72) translateY(6px); }
+        100% { opacity:1; transform:scale(1)    translateY(0);   }
+      }
+      .promptly-pop-in {
+        animation: promptly-dongle-in 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
       }
 
       #${BUTTON_ID}:hover,
@@ -283,16 +320,17 @@
       borderRadius:   '50%',
       border:         'none',
       cursor:         state === 'loading' ? 'wait' : 'pointer',
-      display:        'flex',
+      display:        isDongleVisible ? 'flex' : 'none',
       alignItems:     'center',
       justifyContent: 'center',
       boxShadow:      '0 4px 16px rgba(52,46,173,0.45)',
-      transition:     'background 0.2s, transform 0.15s, box-shadow 0.2s',
+      transition:     'background 0.2s, transform 0.16s ease, opacity 0.16s ease, box-shadow 0.2s',
+      opacity:        isDongleVisible ? '1' : '0',
       outline:        'none',
       padding:        '0',
       background:     state === 'loading' ? '#1e1a7a' : '#342EAD',
-      transform:      'scale(1)',
-      pointerEvents:  state === 'loading' ? 'none' : 'auto',
+      transform:      isDongleVisible ? 'scale(1)' : 'scale(0.75)',
+      pointerEvents:  state === 'loading' || !isDongleVisible ? 'none' : 'auto',
     });
 
     btn.innerHTML = state === 'loading'
@@ -368,6 +406,11 @@
     undoHideTimer = setTimeout(() => {
       applyUndoStyles(undoBtn, 'hidden');
       lastOriginalText = null;
+      if (!isInputFocused && !isRequesting && !isSaving && !resolveEditable(document.activeElement)) {
+        hideDongle();
+      } else {
+        repositionAll();
+      }
     }, 8000);
   }
 
@@ -419,15 +462,16 @@
       borderRadius:   '50%',
       border:         'none',
       cursor:         isLoading ? 'wait' : 'pointer',
-      display:        'flex',
+      display:        isDongleVisible ? 'flex' : 'none',
       alignItems:     'center',
       justifyContent: 'center',
-      transition:     'background 0.2s, transform 0.15s, box-shadow 0.2s',
+      transition:     'background 0.2s, transform 0.16s ease, opacity 0.16s ease, box-shadow 0.2s',
+      opacity:        isDongleVisible ? '1' : '0',
       outline:        'none',
       padding:        '0',
       background:     isLoading ? '#0a7a5e' : '#13a37a',
-      transform:      'scale(1)',
-      pointerEvents:  isLoading ? 'none' : 'auto',
+      transform:      isDongleVisible ? 'scale(1)' : 'scale(0.75)',
+      pointerEvents:  isLoading || !isDongleVisible ? 'none' : 'auto',
       animation:      isPulsing ? 'promptly-pulse 1.5s ease-in-out infinite' : 'none',
       boxShadow:      isPulsing
         ? '0 4px 16px rgba(38,224,181,0.6)'
@@ -457,9 +501,9 @@
       saveBtn.style.display = 'none';
       return;
     }
-    const undoVisible = document.getElementById(UNDO_BTN_ID)?.style.display !== 'none';
-    const extraOffset  = undoVisible ? UNDO_GAP : 0;
-    saveBtn.style.display  = 'flex';
+    const undoVisible = isUndoVisible();
+    const extraOffset = undoVisible ? UNDO_GAP : 0;
+    saveBtn.style.display  = isDongleVisible ? 'flex' : 'none';
     saveBtn.style.top      = `${optRect.top - SAVE_GAP - extraOffset}px`;
     saveBtn.style.left     = optimizeBtn.style.left;
     saveBtn.style.position = 'fixed';
@@ -597,11 +641,13 @@
         text = 'Suggest a creative, practical idea worth exploring.';
         tone = 'creative';
       } else {
+        showDongleForInput(input);
         showTooltip('✏️  Type something first', '#342EAD', 2500);
         return;
       }
     }
 
+    showDongleForInput(input);
     isRequesting = true;
     const btn = document.getElementById(BUTTON_ID);
     applyOptimizeStyles(btn, 'loading');
@@ -721,7 +767,9 @@
       limitDetected = true;
       if (saveBtn) {
         applySaveStyles(saveBtn, 'pulse');
-        showTooltip('⚠️  Chat limit hit — click 💾 to save & continue', '#7B4F00', 6000);
+        if (isDongleVisible) {
+          showTooltip('⚠️  Chat limit hit — click 💾 to save & continue', '#7B4F00', 6000);
+        }
       }
     } else if (!hit && limitDetected) {
       limitDetected = false;
@@ -738,30 +786,141 @@
   //  ATTACHMENT & LIFECYCLE
   // ════════════════════════════════════════════════════════════
 
-  function attachButtons() {
-    if (!promptlyEnabled) return;   // ← guard: skip when disabled
+  function showDongleForInput(el) {
+    if (!promptlyEnabled || !el || !isVisible(el)) return;
+    if (blurHideTimer) { clearTimeout(blurHideTimer); blurHideTimer = null; }
+    if (hideAnimTimer) { clearTimeout(hideAnimTimer); hideAnimTimer = null; }
+
     injectStyles();
-    const input   = detectChatInput();
     const optBtn  = createOptimizeButton();
     const saveBtn = createSaveButton();
     createUndoButton();
 
-    currentInput = input;
-    positionOptimizeButton(optBtn, input);
-    if (saveBtn) positionSaveButton(saveBtn, optBtn);
+    const wasHidden = !isDongleVisible;
+    currentInput    = el;
+    isInputFocused  = true;
+    isDongleVisible = true;
+
+    positionOptimizeButton(optBtn, el);
+    optBtn.style.opacity       = '1';
+    optBtn.style.transform     = 'scale(1)';
+    optBtn.style.pointerEvents = isRequesting ? 'none' : 'auto';
+    if (wasHidden) {
+      optBtn.classList.remove('promptly-pop-in');
+      void optBtn.offsetWidth; // restart animation cleanly
+      optBtn.classList.add('promptly-pop-in');
+    }
+
+    if (saveBtn) {
+      positionSaveButton(saveBtn, optBtn);
+      saveBtn.style.opacity       = '1';
+      saveBtn.style.transform     = 'scale(1)';
+      saveBtn.style.pointerEvents = isSaving ? 'none' : 'auto';
+      if (wasHidden) {
+        saveBtn.classList.remove('promptly-pop-in');
+        void saveBtn.offsetWidth;
+        saveBtn.classList.add('promptly-pop-in');
+      }
+    }
+
+    const undoBtn = document.getElementById(UNDO_BTN_ID);
+    if (undoBtn && isUndoVisible()) positionUndoButton(undoBtn, optBtn);
+  }
+
+  function hideDongle() {
+    if (isRequesting || isSaving || isUndoVisible()) return;
+    isInputFocused  = false;
+    isDongleVisible = false;
+
+    const buttons = [
+      document.getElementById(BUTTON_ID),
+      document.getElementById(SAVE_BTN_ID),
+      document.getElementById(UNDO_BTN_ID),
+    ].filter(Boolean);
+
+    buttons.forEach(b => {
+      b.classList.remove('promptly-pop-in');
+      b.style.opacity       = '0';
+      b.style.transform     = 'scale(0.75)';
+      b.style.pointerEvents = 'none';
+    });
+
+    if (hideAnimTimer) clearTimeout(hideAnimTimer);
+    hideAnimTimer = setTimeout(() => {
+      if (!isDongleVisible) {
+        buttons.forEach(b => { b.style.display = 'none'; });
+      }
+    }, HIDE_ANIM_MS);
+  }
+
+  function scheduleHideDongle() {
+    if (blurHideTimer) clearTimeout(blurHideTimer);
+    blurHideTimer = setTimeout(() => {
+      blurHideTimer = null;
+      const active = document.activeElement;
+      if (isPromptlyElement(active)) return;
+      const activeEditable = resolveEditable(active);
+      if (activeEditable) {
+        showDongleForInput(activeEditable);
+        return;
+      }
+      hideDongle();
+    }, BLUR_HIDE_MS);
+  }
+
+  function attachButtons() {
+    if (!promptlyEnabled) return;
+    injectStyles();
+    createOptimizeButton();
+    createSaveButton();
+    createUndoButton();
+
+    const active = resolveEditable(document.activeElement);
+    if (active) {
+      showDongleForInput(active);
+    } else {
+      hideDongle();
+    }
   }
 
   function onFocusIn(e) {
-    const el = resolveEditable(e.target);
-    if (el) {
-      currentInput = el;
-      const optBtn  = document.getElementById(BUTTON_ID);
-      const saveBtn = document.getElementById(SAVE_BTN_ID);
-      const undoBtn = document.getElementById(UNDO_BTN_ID);
-      if (optBtn)  positionOptimizeButton(optBtn, el);
-      if (undoBtn) positionUndoButton(undoBtn, optBtn);
-      if (saveBtn) positionSaveButton(saveBtn, optBtn);
+    if (!promptlyEnabled) return;
+    if (isPromptlyElement(e.target)) {
+      if (blurHideTimer) { clearTimeout(blurHideTimer); blurHideTimer = null; }
+      return;
     }
+    const el = resolveEditable(e.target);
+    if (el) showDongleForInput(el);
+  }
+
+  function onFocusOut(e) {
+    if (!promptlyEnabled) return;
+    if (isPromptlyElement(e.relatedTarget)) {
+      if (blurHideTimer) { clearTimeout(blurHideTimer); blurHideTimer = null; }
+      return;
+    }
+    const nextEditable = resolveEditable(e.relatedTarget);
+    if (nextEditable) {
+      showDongleForInput(nextEditable);
+      return;
+    }
+    scheduleHideDongle();
+  }
+
+  function onPointerDown(e) {
+    if (!promptlyEnabled) return;
+    if (isPromptlyElement(e.target)) {
+      if (blurHideTimer) { clearTimeout(blurHideTimer); blurHideTimer = null; }
+      return;
+    }
+    const el = resolveEditable(e.target);
+    if (el) showDongleForInput(el);
+  }
+
+  function onInputActivity(e) {
+    if (!promptlyEnabled) return;
+    const el = resolveEditable(e.target);
+    if (el && !isDongleVisible) showDongleForInput(el);
   }
 
   function startObserver() {
@@ -772,10 +931,9 @@
       debounceTimer = setTimeout(() => {
         if (currentInput && !document.body.contains(currentInput)) {
           currentInput = null;
-          attachButtons();
-        } else if (!currentInput) {
-          attachButtons();
-        } else {
+          isInputFocused = false;
+          hideDongle();
+        } else if (isDongleVisible && currentInput) {
           repositionAll();
         }
       }, DEBOUNCE_MS);
@@ -791,9 +949,12 @@
     attachButtons();
     startObserver();
     startLimitPolling();
-    document.addEventListener('focusin',  onFocusIn, true);
-    window.addEventListener('scroll',     repositionAll, { passive: true });
-    window.addEventListener('resize',     repositionAll, { passive: true });
+    document.addEventListener('focusin',     onFocusIn, true);
+    document.addEventListener('focusout',    onFocusOut, true);
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('input',       onInputActivity, true);
+    window.addEventListener('scroll',        repositionAll, { passive: true });
+    window.addEventListener('resize',        repositionAll, { passive: true });
   }
 
   if (document.readyState === 'loading') {
