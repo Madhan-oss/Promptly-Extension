@@ -48,12 +48,31 @@
   let lastOriginalText = null;  // for undo feature
   let promptlyEnabled  = true;  // master on/off
 
+  // ── Extension context guard (prevents errors after reload) ────
+  function isContextValid() {
+    try {
+      return !!(typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.id);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function handleInvalidatedContext() {
+    showTooltip('🔄 Promptly was updated — refresh this page (F5)', '#342EAD', 5000);
+    if (observer) { observer.disconnect(); observer = null; }
+    if (limitPollTimer) { clearInterval(limitPollTimer); limitPollTimer = null; }
+    removeAllButtons(true);
+  }
+
   // ── Remove all Promptly buttons from DOM ──────────────────────
-  function removeAllButtons() {
+  function removeAllButtons(keepTooltip = false) {
     if (undoHideTimer) { clearTimeout(undoHideTimer); undoHideTimer = null; }
     if (blurHideTimer) { clearTimeout(blurHideTimer); blurHideTimer = null; }
     if (hideAnimTimer) { clearTimeout(hideAnimTimer); hideAnimTimer = null; }
-    [BUTTON_ID, UNDO_BTN_ID, SAVE_BTN_ID, TOOLTIP_ID, CONFIRM_ID].forEach(id => {
+    const ids = keepTooltip
+      ? [BUTTON_ID, UNDO_BTN_ID, SAVE_BTN_ID, CONFIRM_ID]
+      : [BUTTON_ID, UNDO_BTN_ID, SAVE_BTN_ID, TOOLTIP_ID, CONFIRM_ID];
+    ids.forEach(id => {
       document.getElementById(id)?.remove();
     });
     currentInput = null;
@@ -72,10 +91,15 @@
   }
 
   // Check saved state on load
-  chrome.storage.local.get('promptlyEnabled', ({ promptlyEnabled: saved }) => {
-    promptlyEnabled = saved !== false;
-    if (!promptlyEnabled) removeAllButtons();
-  });
+  if (isContextValid()) {
+    try {
+      chrome.storage.local.get('promptlyEnabled', ({ promptlyEnabled: saved }) => {
+        if (chrome.runtime?.lastError) return;
+        promptlyEnabled = saved !== false;
+        if (!promptlyEnabled) removeAllButtons();
+      });
+    } catch (_) { /* ignore invalidated context on stale load */ }
+  }
 
   // ════════════════════════════════════════════════════════════
   //  UTILITIES
@@ -648,6 +672,11 @@
       }
     }
 
+    if (!isContextValid()) {
+      handleInvalidatedContext();
+      return;
+    }
+
     showDongleForInput(input);
     isRequesting = true;
     const btn = document.getElementById(BUTTON_ID);
@@ -680,8 +709,14 @@
         throw new Error(response?.error || 'Unknown error');
       }
     } catch (err) {
+      const msg = err?.message || 'Unknown error';
+      if (/context invalidated/i.test(msg)) {
+        handleInvalidatedContext();
+        lastOriginalText = null;
+        return;
+      }
       console.error('[Promptly] Optimization failed:', err);
-      showTooltip(`❌  ${(err?.message || 'Unknown error').slice(0, 120)}`, '#8B1A1A', 6000);
+      showTooltip(`❌  ${msg.slice(0, 120)}`, '#8B1A1A', 6000);
       applyOptimizeStyles(btn, 'idle');
       lastOriginalText = null;
     } finally {
