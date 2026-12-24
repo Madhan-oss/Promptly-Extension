@@ -121,42 +121,66 @@ testConnectionBtn?.addEventListener('click', () => {
   });
 });
 
-// ── Usage Metrics ─────────────────────────────────────────────
+// ── Usage Metrics (rolling 7-day window, 200 calls/week) ───────
+const WEEKLY_CALL_LIMIT = 200;
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+function formatResetRemaining(ms) {
+  const safeMs = Math.max(0, ms);
+  const totalMinutes = Math.ceil(safeMs / 60000);
+  const days = Math.floor(totalMinutes / (60 * 24));
+  const hours = Math.floor((totalMinutes % (60 * 24)) / 60);
+  const minutes = totalMinutes % 60;
+  if (days > 0) return `${days}d ${hours}h`;
+  if (hours > 0) return `${hours}h ${minutes}m`;
+  return `${Math.max(1, minutes)}m`;
+}
+
 function loadMetrics() {
-  chrome.storage.local.get(['promptly_calls', 'promptly_total_ms', 'promptly_month'], (data) => {
-    const now = new Date();
-    const monthKey = `${now.getFullYear()}-${now.getMonth()}`;
+  chrome.storage.local.get(['promptly_calls', 'promptly_total_ms', 'promptly_week_start'], (data) => {
+    const now = Date.now();
+    const weekStart = Number(data.promptly_week_start) || 0;
+    const expired = !weekStart || (now - weekStart) >= WEEK_MS;
 
     const callsEl = document.getElementById('metric-calls');
     const barEl   = document.getElementById('metric-bar');
     const timeEl  = document.getElementById('metric-time');
+    const resetEl = document.getElementById('metric-reset');
 
-    // Reset if new month
-    if (data.promptly_month !== monthKey) {
-      chrome.storage.local.set({ promptly_calls: 0, promptly_total_ms: 0, promptly_month: monthKey });
+    // Auto-reset every 7 days
+    if (expired) {
+      chrome.storage.local.set({ promptly_calls: 0, promptly_total_ms: 0, promptly_week_start: now });
       if (callsEl) callsEl.textContent = '0';
       if (barEl)   barEl.style.width = '0%';
       if (timeEl)  timeEl.textContent = 'No data yet';
+      if (resetEl) resetEl.textContent = 'Resets in 7d 0h';
       return;
     }
 
-    const calls = data.promptly_calls || 0;
-    const totalMs = data.promptly_total_ms || 0;
+    const calls = Number(data.promptly_calls) || 0;
+    const totalMs = Number(data.promptly_total_ms) || 0;
     const avgMs = calls > 0 ? Math.round(totalMs / calls) : null;
-    const pct = Math.min((calls / 200) * 100, 100);
+    const pct = Math.min((calls / WEEKLY_CALL_LIMIT) * 100, 100);
+    const remaining = formatResetRemaining(WEEK_MS - (now - weekStart));
 
     if (callsEl) callsEl.textContent = calls.toLocaleString();
     if (barEl)   setTimeout(() => barEl.style.width = pct + '%', 80);
     if (timeEl)  timeEl.textContent = avgMs ? `${avgMs}ms` : 'No data yet';
+    if (resetEl) resetEl.textContent = `Resets in ${remaining}`;
   });
 }
 loadMetrics();
 
+// Keep metrics updated live if the popup stays open during an optimization
+chrome.storage.onChanged?.addListener((changes, area) => {
+  if (area === 'local' && (changes.promptly_calls || changes.promptly_week_start)) {
+    loadMetrics();
+  }
+});
+
 // ── Reset Metrics ─────────────────────────────────────────────
 document.getElementById('reset-metrics-btn')?.addEventListener('click', () => {
-  const now = new Date();
-  const monthKey = `${now.getFullYear()}-${now.getMonth()}`;
-  chrome.storage.local.set({ promptly_calls: 0, promptly_total_ms: 0, promptly_month: monthKey }, () => {
+  chrome.storage.local.set({ promptly_calls: 0, promptly_total_ms: 0, promptly_week_start: Date.now() }, () => {
     loadMetrics();
     showStatus('settings-status', '✅  Metrics reset successfully.', 'success', 3000);
   });

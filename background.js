@@ -6,9 +6,11 @@
 //  so first-run experience requires zero configuration.
 // ──────────────────────────────────────────────────────────────
 
-const GROQ_API_URL    = "https://api.groq.com/openai/v1/chat/completions";
-const GROQ_MODEL      = "openai/gpt-oss-120b";
-const MAX_INPUT_CHARS = 2000;
+const GROQ_API_URL      = "https://api.groq.com/openai/v1/chat/completions";
+const GROQ_MODEL        = "openai/gpt-oss-120b";
+const MAX_INPUT_CHARS   = 2000;
+const WEEKLY_CALL_LIMIT = 200;
+const WEEK_MS           = 7 * 24 * 60 * 60 * 1000; // rolling 7 days
 const DEFAULT_GROQ_API_KEY = "YOUR_DEFAULT_GROQ_API_KEY_HERE";
 const PROXY_API_URL   = "https://promptly-umber.vercel.app/api/optimize";
 
@@ -78,23 +80,52 @@ async function callGroqApi(apiKey, userMessage, tone) {
   return optimized;
 }
 
-// ── Helper: record monthly usage metrics ───────────────────────
+// ── Helper: format remaining time until weekly reset ──────────
+function formatResetRemaining(ms) {
+  const safeMs = Math.max(0, ms);
+  const totalMinutes = Math.ceil(safeMs / 60000);
+  const days = Math.floor(totalMinutes / (60 * 24));
+  const hours = Math.floor((totalMinutes % (60 * 24)) / 60);
+  const minutes = totalMinutes % 60;
+  if (days > 0) return `${days}d ${hours}h`;
+  if (hours > 0) return `${hours}h ${minutes}m`;
+  return `${Math.max(1, minutes)}m`;
+}
+
+// ── Helper: read weekly usage (auto-resets every 7 days) ───────
+async function getWeeklyUsageState() {
+  const now = Date.now();
+  const data = await chrome.storage.local.get([
+    "promptly_calls",
+    "promptly_total_ms",
+    "promptly_week_start"
+  ]);
+  const weekStart = Number(data.promptly_week_start) || 0;
+  const expired = !weekStart || (now - weekStart) >= WEEK_MS;
+  if (expired) {
+    const fresh = {
+      promptly_calls: 0,
+      promptly_total_ms: 0,
+      promptly_week_start: now
+    };
+    await chrome.storage.local.set(fresh);
+    return { calls: 0, totalMs: 0, weekStart: now };
+  }
+  return {
+    calls: Number(data.promptly_calls) || 0,
+    totalMs: Number(data.promptly_total_ms) || 0,
+    weekStart
+  };
+}
+
+// ── Helper: record 1 API call in rolling 7-day window ──────────
 async function recordUsageMetric(elapsedMs) {
   try {
-    const now = new Date();
-    const monthKey = `${now.getFullYear()}-${now.getMonth()}`;
-    const data = await chrome.storage.local.get([
-      "promptly_calls",
-      "promptly_total_ms",
-      "promptly_month"
-    ]);
-    const isSameMonth = data.promptly_month === monthKey;
-    const calls = isSameMonth ? (data.promptly_calls || 0) + 1 : 1;
-    const totalMs = isSameMonth ? (data.promptly_total_ms || 0) + elapsedMs : elapsedMs;
+    const usage = await getWeeklyUsageState();
     await chrome.storage.local.set({
-      promptly_calls: calls,
-      promptly_total_ms: totalMs,
-      promptly_month: monthKey
+      promptly_calls: usage.calls + 1,
+      promptly_total_ms: usage.totalMs + elapsedMs,
+      promptly_week_start: usage.weekStart
     });
   } catch (_) { /* non-fatal */ }
 }
@@ -132,6 +163,17 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
     (async () => {
       try {
+        // 0. Enforce rolling weekly 200-call limit (auto-resets to 0 every 7 days)
+        const usage = await getWeeklyUsageState();
+        if (usage.calls >= WEEKLY_CALL_LIMIT) {
+          const remaining = formatResetRemaining(WEEK_MS - (Date.now() - usage.weekStart));
+          sendResponse({
+            success: false,
+            error: `Weekly limit reached (${WEEKLY_CALL_LIMIT}/${WEEKLY_CALL_LIMIT}). Resets in ${remaining}.`
+          });
+          return;
+        }
+
         // 1. Fetch user's API key from storage; migrate from old key if exists; fall back to built-in key
         const storage = await chrome.storage.local.get(["groqApiKey", "grokApiKey"]);
         let apiKey = (storage.groqApiKey && storage.groqApiKey.trim()) || "";

@@ -542,6 +542,11 @@ select option {
   font-weight: 600;
   font-family: "JetBrains Mono", ui-monospace, monospace;
 }
+.metrics-reset {
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--muted);
+}
 
 /* ── Quick Shortcut Grid (3 equal columns, 8px gap) ────────── */
 .shortcut-grid {
