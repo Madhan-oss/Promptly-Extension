@@ -7,7 +7,7 @@
 // ──────────────────────────────────────────────────────────────
 
 const GROQ_API_URL    = "https://api.groq.com/openai/v1/chat/completions";
-const GROQ_MODEL      = "llama-3.3-70b-versatile";
+const GROQ_MODEL      = "openai/gpt-oss-120b";
 const MAX_INPUT_CHARS = 2000;
 const DEFAULT_GROQ_API_KEY = "YOUR_DEFAULT_GROQ_API_KEY_HERE";
 const PROXY_API_URL   = "https://promptly-umber.vercel.app/api/optimize";
@@ -54,19 +54,49 @@ async function callGroqApi(apiKey, userMessage, tone) {
         { role: "system", content: buildSystemPrompt(tone) },
         { role: "user",   content: userMessage    }
       ],
-      temperature: 0.4
+      temperature: 0.4,
+      reasoning_effort: "low",
+      reasoning_format: "hidden"
     })
   });
 
   if (!response.ok) {
     const errText = await response.text().catch(() => "");
-    throw new Error(`API error ${response.status}: ${errText.slice(0, 200)}`);
+    let detail = errText.slice(0, 200);
+    try {
+      const parsed = JSON.parse(errText);
+      if (parsed?.error?.message) detail = parsed.error.message;
+    } catch (_) { /* keep raw slice */ }
+    throw new Error(`API error ${response.status}: ${detail}`);
   }
 
   const data = await response.json();
-  const optimized = data?.choices?.[0]?.message?.content;
+  let optimized = data?.choices?.[0]?.message?.content;
   if (!optimized) throw new Error("Unexpected API response shape.");
-  return optimized.trim();
+  optimized = optimized.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+  if (!optimized) throw new Error("Model returned an empty prompt.");
+  return optimized;
+}
+
+// ── Helper: record monthly usage metrics ───────────────────────
+async function recordUsageMetric(elapsedMs) {
+  try {
+    const now = new Date();
+    const monthKey = `${now.getFullYear()}-${now.getMonth()}`;
+    const data = await chrome.storage.local.get([
+      "promptly_calls",
+      "promptly_total_ms",
+      "promptly_month"
+    ]);
+    const isSameMonth = data.promptly_month === monthKey;
+    const calls = isSameMonth ? (data.promptly_calls || 0) + 1 : 1;
+    const totalMs = isSameMonth ? (data.promptly_total_ms || 0) + elapsedMs : elapsedMs;
+    await chrome.storage.local.set({
+      promptly_calls: calls,
+      promptly_total_ms: totalMs,
+      promptly_month: monthKey
+    });
+  } catch (_) { /* non-fatal */ }
 }
 
 // ── Helper: call the Vercel Proxy Server ────────────────────────
@@ -118,16 +148,18 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         }
 
         // 2. Build the user message, capping at MAX_INPUT_CHARS
-        let userText = text || "";
-        if (userText.length > MAX_INPUT_CHARS) {
-          userText = userText.slice(0, MAX_INPUT_CHARS) + "...[truncated]";
+        let safeText = (text || "").trim();
+        if (safeText.length > MAX_INPUT_CHARS) {
+          safeText = safeText.slice(0, MAX_INPUT_CHARS) + "...[truncated]";
         }
 
+        let userText = safeText;
         if (projectContext && projectContext.trim() !== "") {
           userText += `\n\n${projectContext.trim()}`;
         }
 
         // 3. Perform optimization (direct API call or Proxy Server fallback)
+        const startTime = Date.now();
         let optimized;
         if (apiKey) {
           try {
@@ -141,10 +173,11 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
             }
           }
         } else {
-          // Fall back to backend proxy
-          optimized = await callProxyApi(text, projectContext, tone || "default");
+          // Fall back to backend proxy (pass safeText so projectContext isn't duplicated)
+          optimized = await callProxyApi(safeText, projectContext, tone || "default");
         }
 
+        await recordUsageMetric(Date.now() - startTime);
         sendResponse({ success: true, optimizedPrompt: optimized });
       } catch (err) {
         console.error("[Promptly] API call failed:", err);

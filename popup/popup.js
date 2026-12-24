@@ -30,7 +30,9 @@ masterToggle?.addEventListener('change', () => {
   // Notify the active tab's content script immediately
   chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
     if (tabs[0]?.id) {
-      chrome.tabs.sendMessage(tabs[0].id, { type: 'PROMPTLY_TOGGLE', enabled });
+      chrome.tabs.sendMessage(tabs[0].id, { type: 'PROMPTLY_TOGGLE', enabled }, () => {
+        void chrome.runtime.lastError;
+      });
     }
   });
 });
@@ -98,6 +100,7 @@ testConnectionBtn?.addEventListener('click', () => {
   showStatus('settings-status', '', '');
 
   chrome.runtime.sendMessage({ type: 'TEST_API_KEY', apiKey: "" }, (response) => {
+    const lastErr = chrome.runtime.lastError;
     testConnectionBtn.disabled = false;
     testConnectionBtn.innerHTML = `
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"
@@ -107,11 +110,13 @@ testConnectionBtn?.addEventListener('click', () => {
       </svg>
       Test Connection`;
 
-    if (response?.success) {
+    if (lastErr) {
+      showStatus('settings-status', `❌  ${lastErr.message.slice(0, 80)}`, 'error', 6000);
+    } else if (response?.success) {
       showStatus('settings-status', '✅  Default cloud proxy is online and ready!', 'success', 4000);
     } else {
       const msg = response?.error || 'Unknown error';
-      showStatus('settings-status', `❌  ${msg.slice(0, 80)}`, 'error', 6000);
+      showStatus('settings-status', `❌  ${msg.slice(0, 120)}`, 'error', 6000);
     }
   });
 });
@@ -122,9 +127,16 @@ function loadMetrics() {
     const now = new Date();
     const monthKey = `${now.getFullYear()}-${now.getMonth()}`;
 
+    const callsEl = document.getElementById('metric-calls');
+    const barEl   = document.getElementById('metric-bar');
+    const timeEl  = document.getElementById('metric-time');
+
     // Reset if new month
     if (data.promptly_month !== monthKey) {
       chrome.storage.local.set({ promptly_calls: 0, promptly_total_ms: 0, promptly_month: monthKey });
+      if (callsEl) callsEl.textContent = '0';
+      if (barEl)   barEl.style.width = '0%';
+      if (timeEl)  timeEl.textContent = '—';
       return;
     }
 
@@ -132,10 +144,6 @@ function loadMetrics() {
     const totalMs = data.promptly_total_ms || 0;
     const avgMs = calls > 0 ? Math.round(totalMs / calls) : null;
     const pct = Math.min((calls / 200) * 100, 100);
-
-    const callsEl = document.getElementById('metric-calls');
-    const barEl   = document.getElementById('metric-bar');
-    const timeEl  = document.getElementById('metric-time');
 
     if (callsEl) callsEl.textContent = calls.toLocaleString();
     if (barEl)   setTimeout(() => barEl.style.width = pct + '%', 80);
@@ -165,9 +173,14 @@ Object.entries(SHORTCUT_TONES).forEach(([id, tone]) => {
   document.getElementById(id)?.addEventListener('click', () => {
     // Get the active tab and send optimize message with forced tone
     chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-      if (!tabs[0]) return;
-      chrome.tabs.sendMessage(tabs[0].id, { type: 'TRIGGER_OPTIMIZE', forceTone: tone });
-      window.close();
+      if (!tabs[0]?.id) return;
+      chrome.tabs.sendMessage(tabs[0].id, { type: 'TRIGGER_OPTIMIZE', forceTone: tone }, () => {
+        if (chrome.runtime.lastError) {
+          showStatus('settings-status', '⚠️  Reload this page or switch to an AI chat tab.', 'error', 3500);
+          return;
+        }
+        window.close();
+      });
     });
   });
 });

@@ -43,10 +43,12 @@
 
   // ── Remove all Promptly buttons from DOM ──────────────────────
   function removeAllButtons() {
-    [BUTTON_ID, UNDO_BTN_ID, SAVE_BTN_ID, TOOLTIP_ID].forEach(id => {
+    if (undoHideTimer) { clearTimeout(undoHideTimer); undoHideTimer = null; }
+    [BUTTON_ID, UNDO_BTN_ID, SAVE_BTN_ID, TOOLTIP_ID, CONFIRM_ID].forEach(id => {
       document.getElementById(id)?.remove();
     });
     currentInput = null;
+    lastOriginalText = null;
   }
 
   // Check saved state on load
@@ -76,16 +78,21 @@
   //  INPUT DETECTION
   // ════════════════════════════════════════════════════════════
 
-  function detectChatInput() {
-    const active = document.activeElement;
-    if (
-      active &&
-      (active.tagName === 'TEXTAREA' ||
-        (active.contentEditable === 'true' && active.tagName !== 'BODY')) &&
-      isVisible(active)
-    ) {
-      return active;
+  function resolveEditable(el) {
+    if (!el || el === document.body || el === document.documentElement) return null;
+    if (el.tagName === 'TEXTAREA') return isVisible(el) ? el : null;
+    if (el.isContentEditable) {
+      const root = el.closest('[contenteditable="true"]') || el;
+      if (root.tagName !== 'BODY' && root.tagName !== 'HTML' && isVisible(root)) {
+        return root;
+      }
     }
+    return null;
+  }
+
+  function detectChatInput() {
+    const active = resolveEditable(document.activeElement);
+    if (active) return active;
 
     const textareas = [...document.querySelectorAll('textarea')].filter(isVisible);
     if (textareas.length > 0) {
@@ -118,12 +125,30 @@
         Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
       if (setter) setter.call(el, text);
       else el.value = text;
-    } else {
-      el.innerText = text;
+      el.dispatchEvent(new Event('input',  { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      return;
     }
 
-    el.dispatchEvent(new Event('input',  { bubbles: true }));
-    el.dispatchEvent(new Event('change', { bubbles: true }));
+    // Contenteditable editors (ProseMirror, Quill, Lexical, etc.)
+    el.focus();
+    let inserted = false;
+    try {
+      const sel = window.getSelection();
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      sel.removeAllRanges();
+      sel.addRange(range);
+      inserted = document.execCommand('insertText', false, text);
+    } catch (_) {
+      inserted = false;
+    }
+
+    if (!inserted) {
+      el.innerText = text;
+      el.dispatchEvent(new Event('input',  { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    }
   }
 
   // ════════════════════════════════════════════════════════════
@@ -476,8 +501,8 @@
     tip.id = TOOLTIP_ID;
     tip.textContent = message;
     if (color) tip.style.background = color;
-    tip.style.top  = `${rect.top  - 42}px`;
-    tip.style.left = `${rect.left - 100}px`;
+    tip.style.top  = `${Math.max(12, rect.top - 42)}px`;
+    tip.style.left = `${Math.max(12, Math.min(window.innerWidth - 260, rect.left - 100))}px`;
     document.body.appendChild(tip);
     setTimeout(removeTooltip, duration);
   }
@@ -532,31 +557,29 @@
   //  CLICK HANDLERS
   // ════════════════════════════════════════════════════════════
 
-  async function handleOptimizeClick() {
+  async function handleOptimizeClick(forceTone) {
+    if (typeof forceTone !== 'string') forceTone = '';
     if (isRequesting) return;
 
     const input = detectChatInput();
-    const text  = readInputText(input).trim();
-
-    if (!text) {
-      showTooltip('✏️  Type something first', '#342EAD', 2500);
+    if (!input) {
+      showTooltip('✏️  Click inside a chat input first', '#342EAD', 2500);
       return;
     }
 
-    isRequesting = true;
-    const btn = document.getElementById(BUTTON_ID);
-    applyOptimizeStyles(btn, 'loading');
-    hideUndoButton();
+    let text = readInputText(input).trim();
 
-    // Read active project context and selected tone
+    // Read active project context, selected tone, and autoCreative preference
     let projectContext = '';
-    let tone           = 'default';
+    let tone           = forceTone || 'default';
+    let autoCreative   = false;
     try {
       const storage = await new Promise(resolve =>
-        chrome.storage.local.get(['projects', 'activeProjectId', 'selectedTone'], resolve)
+        chrome.storage.local.get(['projects', 'activeProjectId', 'selectedTone', 'autoCreative'], resolve)
       );
       const { projects = [], activeProjectId, selectedTone } = storage;
-      tone = selectedTone || 'default';
+      autoCreative = !!storage.autoCreative;
+      if (!forceTone) tone = selectedTone || 'default';
       if (activeProjectId) {
         const proj = projects.find(p => p.id === activeProjectId);
         if (proj) {
@@ -569,8 +592,23 @@
       }
     } catch (_) { /* non-fatal */ }
 
+    if (!text) {
+      if (autoCreative) {
+        text = 'Suggest a creative, practical idea worth exploring.';
+        tone = 'creative';
+      } else {
+        showTooltip('✏️  Type something first', '#342EAD', 2500);
+        return;
+      }
+    }
+
+    isRequesting = true;
+    const btn = document.getElementById(BUTTON_ID);
+    applyOptimizeStyles(btn, 'loading');
+    hideUndoButton();
+
     // Store original text for undo
-    lastOriginalText = text;
+    lastOriginalText = readInputText(input).trim() || null;
 
     try {
       const response = await new Promise((resolve, reject) => {
@@ -588,7 +626,7 @@
         btn.style.background = '#26E0B5';
         setTimeout(() => {
           applyOptimizeStyles(btn, 'idle');
-          showUndoButton(btn);
+          if (lastOriginalText) showUndoButton(btn);
           repositionAll();
         }, 800);
       } else {
@@ -665,7 +703,7 @@
       }
     }
     if (message.type === 'TRIGGER_OPTIMIZE') {
-      handleOptimizeClick();
+      handleOptimizeClick(message.forceTone || '');
     }
   });
 
@@ -714,12 +752,8 @@
   }
 
   function onFocusIn(e) {
-    const el = e.target;
-    if (
-      el &&
-      (el.tagName === 'TEXTAREA' ||
-        (el.contentEditable === 'true' && el.tagName !== 'BODY'))
-    ) {
+    const el = resolveEditable(e.target);
+    if (el) {
       currentInput = el;
       const optBtn  = document.getElementById(BUTTON_ID);
       const saveBtn = document.getElementById(SAVE_BTN_ID);

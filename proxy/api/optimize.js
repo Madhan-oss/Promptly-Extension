@@ -4,8 +4,9 @@
 //  without exposing the API key to extension users or Git.
 // ──────────────────────────────────────────────────────────────
 
-const GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions";
-const GROQ_MODEL   = "llama-3.3-70b-versatile";
+const GROQ_API_URL    = "https://api.groq.com/openai/v1/chat/completions";
+const GROQ_MODEL      = "openai/gpt-oss-120b";
+const MAX_INPUT_CHARS = 2000;
 
 const SYSTEM_PROMPT_BASE =
   "You are a prompt engineering assistant. Rewrite the user's short, casual request " +
@@ -48,7 +49,8 @@ module.exports = async (req, res) => {
   }
 
   try {
-    const { text, projectContext, tone } = req.body || {};
+    const rawBody = typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {});
+    const { text, projectContext, tone } = rawBody;
 
     if (!text || !text.trim()) {
       return res.status(400).json({ success: false, error: "Text prompt is required." });
@@ -67,7 +69,10 @@ module.exports = async (req, res) => {
     const toneNote = TONE_INSTRUCTIONS[tone || "default"] || "";
     const systemPrompt = SYSTEM_PROMPT_BASE + toneNote;
 
-    let userText = text;
+    let userText = text.trim();
+    if (userText.length > MAX_INPUT_CHARS) {
+      userText = userText.slice(0, MAX_INPUT_CHARS) + "...[truncated]";
+    }
     if (projectContext && projectContext.trim() !== "") {
       userText += `\n\n${projectContext.trim()}`;
     }
@@ -85,27 +90,39 @@ module.exports = async (req, res) => {
           { role: "system", content: systemPrompt },
           { role: "user",   content: userText }
         ],
-        temperature: 0.4
+        temperature: 0.4,
+        reasoning_effort: "low",
+        reasoning_format: "hidden"
       })
     });
 
     if (!groqResponse.ok) {
       const errText = await groqResponse.text().catch(() => "");
       console.error(`[Promptly Proxy] Groq API returned error: ${groqResponse.status} - ${errText}`);
+      let detail = errText.slice(0, 300);
+      try {
+        const parsed = JSON.parse(errText);
+        if (parsed?.error?.message) detail = parsed.error.message;
+      } catch (_) { /* keep raw slice */ }
       return res.status(groqResponse.status).json({
         success: false,
-        error: `Groq API error: ${groqResponse.status}. ${errText.slice(0, 150)}`
+        error: `Groq API error (${groqResponse.status}): ${detail}`
       });
     }
 
     const data = await groqResponse.json();
-    const optimized = data?.choices?.[0]?.message?.content;
+    let optimized = data?.choices?.[0]?.message?.content;
 
     if (!optimized) {
       return res.status(500).json({ success: false, error: "Unexpected API response shape from Groq." });
     }
 
-    return res.status(200).json({ success: true, optimizedPrompt: optimized.trim() });
+    optimized = optimized.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+    if (!optimized) {
+      return res.status(500).json({ success: false, error: "Model returned an empty prompt." });
+    }
+
+    return res.status(200).json({ success: true, optimizedPrompt: optimized });
 
   } catch (error) {
     console.error("[Promptly Proxy] Optimization request failed:", error);
