@@ -91,15 +91,51 @@ function formatDate(iso) {
   } catch (_) { return iso; }
 }
 
+// ── Optional Own Groq API Key (BYOK) ─────────────────────────
+const groqKeyInput   = document.getElementById('groq-api-key-input');
+const toggleKeyBtn   = document.getElementById('toggle-key-vis-btn');
+const saveKeyBtn     = document.getElementById('save-key-btn');
+const clearKeyBtn    = document.getElementById('clear-key-btn');
+
+chrome.storage.local.get('groqApiKey', ({ groqApiKey }) => {
+  if (groqKeyInput && groqApiKey) groqKeyInput.value = groqApiKey;
+});
+
+toggleKeyBtn?.addEventListener('click', () => {
+  if (!groqKeyInput) return;
+  groqKeyInput.type = groqKeyInput.type === 'password' ? 'text' : 'password';
+});
+
+saveKeyBtn?.addEventListener('click', () => {
+  const key = (groqKeyInput?.value || '').trim();
+  if (!key) {
+    showStatus('settings-status', 'Please paste a valid Groq API key (starts with gsk_).', 'error', 3500);
+    return;
+  }
+  chrome.storage.local.set({ groqApiKey: key }, () => {
+    loadMetrics();
+    showStatus('settings-status', 'API key saved locally. Shared 4/week limit bypassed.', 'success', 4000);
+  });
+});
+
+clearKeyBtn?.addEventListener('click', () => {
+  chrome.storage.local.remove('groqApiKey', () => {
+    if (groqKeyInput) groqKeyInput.value = '';
+    loadMetrics();
+    showStatus('settings-status', 'API key removed. Using shared cloud proxy (4/week).', 'success', 3500);
+  });
+});
+
 // ── Test Connection button ───────────────────────────────────
 const testConnectionBtn = document.getElementById('test-connection-btn');
 
 testConnectionBtn?.addEventListener('click', () => {
+  const typedKey = (groqKeyInput?.value || '').trim();
   testConnectionBtn.disabled = true;
-  testConnectionBtn.textContent = '⏳ Testing Connection…';
+  testConnectionBtn.textContent = 'Testing Connection...';
   showStatus('settings-status', '', '');
 
-  chrome.runtime.sendMessage({ type: 'TEST_API_KEY', apiKey: "" }, (response) => {
+  chrome.runtime.sendMessage({ type: 'TEST_API_KEY', apiKey: typedKey }, (response) => {
     const lastErr = chrome.runtime.lastError;
     testConnectionBtn.disabled = false;
     testConnectionBtn.innerHTML = `
@@ -111,12 +147,15 @@ testConnectionBtn?.addEventListener('click', () => {
       Test Connection`;
 
     if (lastErr) {
-      showStatus('settings-status', `❌  ${lastErr.message.slice(0, 80)}`, 'error', 6000);
+      showStatus('settings-status', `${lastErr.message.slice(0, 80)}`, 'error', 6000);
     } else if (response?.success) {
-      showStatus('settings-status', '✅  Default cloud proxy is online and ready!', 'success', 4000);
+      const msg = typedKey
+        ? 'Your Groq API key is valid and ready (300 calls/day).'
+        : 'Default cloud proxy is online and ready.';
+      showStatus('settings-status', msg, 'success', 4000);
     } else {
       const msg = response?.error || 'Unknown error';
-      showStatus('settings-status', `❌  ${msg.slice(0, 120)}`, 'error', 6000);
+      showStatus('settings-status', `${msg.slice(0, 120)}`, 'error', 6000);
     }
   });
 });
@@ -137,10 +176,11 @@ function formatResetRemaining(ms) {
 }
 
 function loadMetrics() {
-  chrome.storage.local.get(['promptly_calls', 'promptly_total_ms', 'promptly_week_start'], (data) => {
+  chrome.storage.local.get(['promptly_calls', 'promptly_total_ms', 'promptly_week_start', 'groqApiKey'], (data) => {
     const now = Date.now();
     const weekStart = Number(data.promptly_week_start) || 0;
     const expired = !weekStart || (now - weekStart) >= WEEK_MS;
+    const hasOwnKey = !!(data.groqApiKey && data.groqApiKey.trim());
 
     const callsEl = document.getElementById('metric-calls');
     const barEl   = document.getElementById('metric-bar');
@@ -153,7 +193,7 @@ function loadMetrics() {
       if (callsEl) callsEl.textContent = '0';
       if (barEl)   barEl.style.width = '0%';
       if (timeEl)  timeEl.textContent = 'No data yet';
-      if (resetEl) resetEl.textContent = 'Resets in 7d 0h';
+      if (resetEl) resetEl.textContent = hasOwnKey ? 'Own key active (300 calls/day)' : 'Resets in 7d 0h';
       return;
     }
 
@@ -166,14 +206,14 @@ function loadMetrics() {
     if (callsEl) callsEl.textContent = calls.toLocaleString();
     if (barEl)   setTimeout(() => barEl.style.width = pct + '%', 80);
     if (timeEl)  timeEl.textContent = avgMs ? `${avgMs}ms` : 'No data yet';
-    if (resetEl) resetEl.textContent = `Resets in ${remaining}`;
+    if (resetEl) resetEl.textContent = hasOwnKey ? 'Own key active (300 calls/day)' : `Resets in ${remaining}`;
   });
 }
 loadMetrics();
 
 // Keep metrics updated live if the popup stays open during an optimization
 chrome.storage.onChanged?.addListener((changes, area) => {
-  if (area === 'local' && (changes.promptly_calls || changes.promptly_week_start)) {
+  if (area === 'local' && (changes.promptly_calls || changes.promptly_week_start || changes.groqApiKey)) {
     loadMetrics();
   }
 });

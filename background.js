@@ -287,7 +287,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     (async () => {
       try {
         if (apiKey && apiKey.trim()) {
-          await callGroqApi(apiKey.trim(), "Say OK", "default");
+          await callGroqPool(apiKey.trim(), "Say OK", "default");
         } else {
           // If no key supplied, verify if proxy is online
           await callProxyApi("Say OK", "", "default");

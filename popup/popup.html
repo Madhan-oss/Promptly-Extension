@@ -169,6 +169,27 @@
         [+] Advanced Settings
       </button>
       <div class="advanced-panel" id="advanced-panel">
+        <div class="field" style="margin-top:10px; margin-bottom:10px;">
+          <label for="groq-api-key-input">Your Groq API key (optional)</label>
+          <div class="input-wrap">
+            <input type="password" id="groq-api-key-input" placeholder="gsk_... (optional)" autocomplete="off" spellcheck="false" />
+            <button type="button" class="eye-btn" id="toggle-key-vis-btn" title="Show / hide key" aria-label="Show or hide API key">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                <circle cx="12" cy="12" r="3"/>
+              </svg>
+            </button>
+          </div>
+          <div class="settings-row" style="margin-top:8px;">
+            <button type="button" class="btn-primary btn-sm" id="save-key-btn">Save Key</button>
+            <button type="button" class="btn-secondary btn-sm" id="clear-key-btn">Remove Key</button>
+          </div>
+          <p class="note">
+            Bypass the shared 4/week limit and get up to <strong>300 calls/day</strong> with your own free key from
+            <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">console.groq.com/keys</a>.
+            Stored only on this device.
+          </p>
+        </div>
         <div class="settings-row" style="margin-top:10px;">
           <button class="btn-secondary" id="test-connection-btn" title="Verify connection to cloud proxy server">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"
